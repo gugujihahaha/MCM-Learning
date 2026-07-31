@@ -38,13 +38,13 @@ X = [
 %% ╚══════════════════════════════════════════════════════════════════════════╝
 % criteria_type(j) 表示第 j 个指标的类型：
 %   1 = 极大型指标（越大越好，如成绩、利润、GDP）—— 无需转换
-%   2 = 极小型指标（越小越好，如成本、污染、死亡率）—— 取倒数或取负
+%   2 = 极小型指标（越小越好，如成本、污染、死亡率）—— 取倒数或取max-x
 %   3 = 中间型指标（越接近某值越好，如 pH=7 最好）—— 需指定最优值 mid_value
 %   4 = 区间型指标（落在某区间内最好，如体温 36~37℃）—— 需指定区间 [a, b]
 %
 % 【示例】含氧量是极大型(1)，pH 是中间型(3)，细菌总数是极小型(2)
 
-criteria_type = [1, 3, 2];
+criteria_type = [1, 2, 2];
 
 % 对每个指标进行正向化处理
 [n, m] = size(X);                    % n=评价对象数, m=指标数
@@ -108,11 +108,18 @@ disp(X_pos);
 % 这是 TOPSIS 最常用的标准化方法
 
 X_norm = zeros(n, m);                % 预分配标准化矩阵
-for j = 1:m
-    col_sqrt_sum = sqrt(sum(X_pos(:, j).^2));  % 第 j 列的平方和开根号
-    X_norm(:, j) = X_pos(:, j) / col_sqrt_sum;
+% 先检查有没有负数元素
+isNeg = any(X_pos < 0,'all'); % isNeg==false 无负数；反之
+if(isNeg==0)
+    for j = 1:m
+        col_sqrt_sum = sqrt(sum(X_pos(:, j).^2));
+        X_norm(:, j) = X_pos(:, j) ./ col_sqrt_sum;
+    end
+else        % 存在负数：min-max标准化
+    max_X = max(X_pos, [], 1);
+    min_X = min(X_pos, [], 1);
+    X_norm = (X_pos - repmat(min_X, n, 1))./ (repmat(max_X, n, 1) - repmat(min_X, n, 1));
 end
-
 fprintf('标准化后的矩阵 X_norm：\n');
 disp(X_norm);
 
@@ -149,6 +156,26 @@ fprintf('权重向量 W = '); disp(W);
 fprintf('加权标准化矩阵 X_weighted：\n');
 disp(X_weighted);
 
+%% (法1)用距离法打分
+max_x=max(X_weighted,[],1)
+min_x=min(X_weighted,[],1)
+index_score=(X_weighted-repmat(min_x,n,1))./(max_x-min_x)
+final_score=index_score.*W;
+% 排序排名
+[score_sort, rank_idx] = sort(final_score,'descend');
+rank_result = zeros(n,1);
+for i=1:n
+    rank_result(rank_idx(i)) = i;
+end
+% 输出结果
+fprintf('\n==== Min-Max加权综合打分结果 ====\n');
+fprintf('评价对象\t综合得分\t排名\n');
+for i=1:n
+    fprintf('对象 %d\t%.4f\t\t%d\n',i,final_score(i),rank_result(i));
+end
+
+
+%% （法2）优劣解打分
 %% ╔══════════════════════════════════════════════════════════════════════════╗
 %% ║ 第 5 步：确定正理想解和负理想解                                           ║
 %% ╚══════════════════════════════════════════════════════════════════════════╝
